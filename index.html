@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src blob: data:; manifest-src 'self'; worker-src 'self'; connect-src 'self'">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><title>잠금</title>
+<style>body{font:17px/1.5 -apple-system,"Malgun Gothic",sans-serif;background:#eef1f4;color:#1c2430;margin:0;padding:22vh 24px 0}form{max-width:360px;margin:auto}input,button{font:inherit;width:100%;height:52px;margin-top:10px;border-radius:9px;border:1px solid #b8c2cd;padding:0 12px;box-sizing:border-box}button{background:#1f6fb5;color:#fff;font-weight:700}p{min-height:26px;color:#a3470a}</style></head>
+<body><form id="f" hidden><b>비밀번호를 적으십시오</b><input id="p" type="password" autocomplete="current-password" aria-label="비밀번호"><button id="b">열기</button><p id="m" role="status"></p></form>
+<script>(() => {
+  const $ = i => document.getElementById(i), db = () => new Promise((y, n) => { const r = indexedDB.open('jj-lock', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => y(r.result); r.onerror = () => n(r.error); });
+  const keep = async v => { const d = await db(); return new Promise((y, n) => { const t = d.transaction('k', v ? 'readwrite' : 'readonly'), r = v ? t.objectStore('k').put(v, 'key') : t.objectStore('k').get('key'); t.oncomplete = () => { d.close(); y(r.result); }; t.onerror = () => n(t.error); }); };
+  const file = fetch('app.enc').then(r => { if (!r.ok) throw new Error(); return r.arrayBuffer(); });
+  const open_ = async key => { const b = await file; return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, key, b.slice(28))); };
+  const run = html => { document.open(); document.write(html); document.close(); };
+  if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => { });
+  (async () => { try { const k = await keep(); if (k) return run(await open_(k)); } catch { } $('f').hidden = false; $('p').focus(); })();
+  $('f').onsubmit = async e => {
+    e.preventDefault(); $('b').disabled = true; $('m').textContent = '확인하는 중입니다.'; let b, key, html;
+    try { b = await file; } catch { $('m').textContent = '앱 파일을 받지 못했습니다. 인터넷을 확인하고 다시 여십시오.'; $('b').disabled = false; return; }
+    try {
+      key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: 600000 }, await crypto.subtle.importKey('raw', new TextEncoder().encode($('p').value.normalize('NFC')), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      html = await open_(key);
+    } catch { $('m').textContent = '비밀번호가 다릅니다.'; $('b').disabled = false; $('p').select(); return; }
+    try { await keep(key); } catch { } run(html);
+  };
+})();</script></body></html>
